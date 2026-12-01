@@ -1,7 +1,23 @@
 Revision history for Shaderc
 
-v2026.5-dev 2026-09-11
- - Start development
+v2026.5-rc1 2026-12-01
+ - Update dependencies:
+    - Glslang top of tree, after 16.6.0
+    - SPIRV-Tools v2026.5.rc1
+    - SPIRV-Headers top of tree
+   Supports GL_EXT_clip_cull_distance and GL_ARB_cull_distance.
+ - Add options to generate NonSemantic.Shader.DebugInfo.100 debug info.
+    glslc: -gV, or -gVS to also embed the shader source
+ - C API: The shaderc_result_get_* functions now accept a null result,
+   as returned when allocation fails.
+ - Fix crash when given invalid SPIR-V assembly text
+ - Fix a one-time leak of a mutex, reported by leak checkers (#1473)
+ - Harden against malformed or oversized input:
+    - Fail compilation of sources 2GiB or larger
+    - Report details of at most 3 conflicting #pragma shader_stage lines
+    - Truncate long or multi-line file names in messages
+    - Fix undefined behaviour when parsing non-ASCII text
+ - Fix -Wundef warnings on non-Windows platforms
 
 v2026.4 2026-09-11
  - Use Glslang 16.6.0, SPIRV-Tools v2026.4.rc2
