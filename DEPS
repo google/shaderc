@@ -10,8 +10,8 @@ vars = {
   'glslang_revision': '291d83913ac47c8103daf7138d16bc8072efdce3',
   'googletest_revision': '52eb8108c5bdec04579160ae17225d66034bd723',
   're2_revision': '2da0056814cf180480a19f5cf811e7e1c054bf6d',
-  'spirv_headers_revision': 'f6f78c717057ac7f5f3ea021f3f962aaf9d4da7e',
-  'spirv_tools_revision': 'b1d2dc272aee6e6c9454d202fe88cbcbbeaab72c',
+  'spirv_headers_revision': 'fb1379425b16e58dcbdda7be0f8604a7f5cdce78',
+  'spirv_tools_revision': '340b4c41f92610d914abbf3754ba2354856a580f',
 }
 deps = {
   'third_party/abseil_cpp':
