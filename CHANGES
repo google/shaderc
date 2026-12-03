@@ -2,9 +2,9 @@ Revision history for Shaderc
 
 v2026.5-rc1 2026-12-01
  - Update dependencies:
-    - Glslang top of tree, after 16.7.0
-    - SPIRV-Tools v2026.5.rc1 plus one commit
-    - SPIRV-Headers top of tree
+    - Glslang 16.7.0
+    - SPIRV-Tools v2026.5.rc1, plus one commit
+    - SPIRV-Headers 2026-11-20 fb1379425b16e58dcbdda7be0f8604a7f5cdce78
    Supports GL_EXT_clip_cull_distance and GL_ARB_cull_distance.
  - Add options to generate NonSemantic.Shader.DebugInfo.100 debug info.
     glslc: -gV, or -gVS to also embed the shader source
