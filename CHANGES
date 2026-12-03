@@ -1,5 +1,8 @@
 Revision history for Shaderc
 
+v2026.6-dev 2026-12-01
+ - Start v2026.6 development.
+
 v2026.5 2026-12-01
  - Update dependencies:
     - Glslang 16.7.0
