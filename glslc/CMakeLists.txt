@@ -14,6 +14,14 @@
 
 find_package(Threads)
 
+if(SHADERC_ENABLE_STATIC)
+  set(SHADERC_LIBRARY_TARGET shaderc)
+  set(SHADERC_LIBRARY_EXTRA)
+else()
+  set(SHADERC_LIBRARY_TARGET shaderc_shared)
+  set(SHADERC_LIBRARY_EXTRA SPIRV-Tools)
+endif()
+
 add_library(glslc STATIC
   src/file_compiler.cc
   src/file_compiler.h
@@ -45,7 +53,7 @@ endif(SHADERC_ENABLE_WGSL_OUTPUT)
 target_link_libraries(glslc PRIVATE
   glslang SPIRV    # Glslang libraries
   $<$<BOOL:${SHADERC_ENABLE_WGSL_OUTPUT}>:libtint>      # Tint libraries, optional
-  shaderc_util shaderc                                  # internal Shaderc libraries
+  shaderc_util ${SHADERC_LIBRARY_TARGET} ${SHADERC_LIBRARY_EXTRA} # internal Shaderc libraries
   ${CMAKE_THREAD_LIBS_INIT})
 
 if(SHADERC_ENABLE_EXECUTABLES)
@@ -53,13 +61,13 @@ if(SHADERC_ENABLE_EXECUTABLES)
   shaderc_default_compile_options(glslc_exe)
   target_include_directories(glslc_exe PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/.. ${spirv-tools_SOURCE_DIR}/include)
   set_target_properties(glslc_exe PROPERTIES OUTPUT_NAME glslc)
-  target_link_libraries(glslc_exe PRIVATE glslc shaderc_util shaderc)
+  target_link_libraries(glslc_exe PRIVATE glslc shaderc_util ${SHADERC_LIBRARY_TARGET} ${SHADERC_LIBRARY_EXTRA})
   add_dependencies(glslc_exe build-version)
 endif(SHADERC_ENABLE_EXECUTABLES)
 
 shaderc_add_tests(
   TEST_PREFIX glslc
-  LINK_LIBS glslc shaderc_util shaderc
+  LINK_LIBS glslc shaderc_util ${SHADERC_LIBRARY_TARGET} ${SHADERC_LIBRARY_EXTRA}
   TEST_NAMES
     file
     resource_parse
