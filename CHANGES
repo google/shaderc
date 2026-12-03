@@ -1,6 +1,6 @@
 Revision history for Shaderc
 
-v2026.5-rc1 2026-12-01
+v2026.5 2026-12-01
  - Update dependencies:
     - Glslang 16.7.0
     - SPIRV-Tools v2026.5.rc1, plus one commit
