@@ -1,0 +1,89 @@
+# Copyright (c) 2026 Google LLC.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Windows CI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-2022:
+    name: windows-2022-msvc-${{ matrix.config.name }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - name: debug
+            build_type: Debug
+            enable_hlsl: ON
+          - name: release
+            build_type: Release
+            enable_hlsl: ON
+          - name: release-nohlsl
+            build_type: Release
+            enable_hlsl: OFF
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Sync dependencies
+        run: python utils/git-sync-deps
+
+      - name: Build and test
+        env:
+          BUILD_TYPE: ${{ matrix.config.build_type }}
+          SHADERC_ENABLE_HLSL: ${{ matrix.config.enable_hlsl }}
+        run: |
+          # Stop at first error
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          # Set up MSVC
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -products * -latest -version "[17.0,18.0)" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) {
+            throw "Visual Studio 2022 with C++ x64 tools not found"
+          }
+          Import-Module (Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll")
+          Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
+
+          python --version
+          cmake --version
+          ninja --version
+
+          cmake -S . -B build -G Ninja `
+            "-DCMAKE_BUILD_TYPE=$env:BUILD_TYPE" `
+            -DCMAKE_C_COMPILER=cl `
+            -DCMAKE_CXX_COMPILER=cl `
+            "-DSHADERC_ENABLE_HLSL=$env:SHADERC_ENABLE_HLSL"
+
+          cmake --build build --target glslang-standalone
+          cmake --build build
+          cmake --build build --target check-copyright
+          ctest --test-dir build --no-tests=error --output-on-failure -j 4
