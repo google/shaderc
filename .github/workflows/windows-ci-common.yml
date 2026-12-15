@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-name: Windows CI
+name: windows CI
 
 on:
   workflow_call:
