@@ -21,15 +21,17 @@ to provide:
   operating systems
 * increased functionality such as file `#include` support
 
-## Downloads
+## Build Status and Downloads
 
-**Note: These binaries are just the artifacts of the builders and have not
+Binary downloads are provided for Linux and Mac.  Get binaries for Windows
+from the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home).
+
+**Note: The Linux and Mac binaries are just the artifacts of the builders and have not
   undergone any QA, thus they should be considered unsupported.**
 
 <img alt="Linux" src="kokoro/img/linux.png" width="20px" height="20px" hspace="2px"/>[![Linux Build Status](https://storage.googleapis.com/shaderc/badges/build_status_linux_clang_release.svg)](https://storage.googleapis.com/shaderc/badges/build_link_linux_clang_release.html)
 <img alt="MacOS" src="kokoro/img/macos.png" width="20px" height="20px" hspace="2px"/>[![MacOS Build Status](https://storage.googleapis.com/shaderc/badges/build_status_macos_clang_release.svg)](https://storage.googleapis.com/shaderc/badges/build_link_macos_clang_release.html)
-[![Windows Status](https://github.com/google/shaderc/actions/workflows/postsubmit/badge.svg)](https://github.com/google/shaderc/actions/workflows/postsubmit)
-
+<img alt="Windows" src="kokoro/img/windows.png" width="20px" height="20px" hspace="2px"/>[![Windows Build Status](https://github.com/google/shaderc/actions/workflows/windows-ci-postsubmit.yml/badge.svg)](https://github.com/google/shaderc/actions/workflows/windows-ci-postsubmit.yml)
 
 [More downloads](downloads.md)
 
@@ -84,7 +86,7 @@ Shaderc into.
 ## Getting and building Shaderc
 
 **If you only want prebuilt executables or libraries, see the
-[Downloads](#downloads) section.**
+[Build Status and Downloads](#build-status-and-downloads) section.**
 
 The rest of this section describes how to build Shaderc from sources.
 

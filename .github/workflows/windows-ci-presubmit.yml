@@ -12,19 +12,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-name: Postsubmit
+name: windows presubmit
 
 on:
-  push:
+  pull_request:
     branches:
       - main
-  workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   windows:
-    name: Windows
+    name: windows
     permissions:
       contents: read
-    uses: ./.github/workflows/windows.yml
+    uses: ./.github/workflows/windows-ci-common.yml
