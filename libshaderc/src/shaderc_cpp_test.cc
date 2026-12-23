@@ -17,6 +17,7 @@
 
 #include <memory>
 #include <thread>
+#include <type_traits>
 #include <unordered_map>
 
 #include "common_shaders_for_test.h"
@@ -283,9 +284,66 @@ TEST_F(CppInterface, CopiedOptions) {
 TEST_F(CppInterface, MovedOptions) {
   EXPECT_TRUE(CompilesToValidSpv(compiler_, kMinimalShader,
                                  shaderc_glsl_vertex_shader, options_));
-  CompileOptions copied_options(std::move(options_));
+  CompileOptions moved_options(std::move(options_));
   EXPECT_TRUE(CompilesToValidSpv(compiler_, kMinimalShader,
-                                 shaderc_glsl_fragment_shader, copied_options));
+                                 shaderc_glsl_fragment_shader, moved_options));
+  // Moving from an already moved-from options should be safe.
+  CompileOptions moved_again(std::move(options_));
+  EXPECT_TRUE(CompilesToValidSpv(compiler_, kMinimalShader,
+                                 shaderc_glsl_fragment_shader, moved_again));
+}
+
+TEST_F(CppInterface, CopyAssignedOptions) {
+  static_assert(std::is_copy_constructible<CompileOptions>::value, "");
+  static_assert(std::is_copy_assignable<CompileOptions>::value, "");
+  options_.AddMacroDefinition("E", "main");
+  const std::string kExpandedShader = "#version 150\nvoid E(){}";
+  const std::string kDoubleExpandedShader = "#version 150\nF E(){}";
+
+  CompileOptions copied_options;
+  EXPECT_FALSE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                  copied_options));
+  copied_options = options_;
+  EXPECT_TRUE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                 copied_options));
+
+  // Self copy-assignment should preserve options.
+  CompileOptions& self_ref = copied_options;
+  copied_options = self_ref;
+  EXPECT_TRUE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                 copied_options));
+
+  // Subsequent changes to the copy should not affect the original.
+  copied_options.AddMacroDefinition("F", "void");
+  EXPECT_FALSE(CompilationSuccess(kDoubleExpandedShader,
+                                  shaderc_glsl_vertex_shader, options_));
+  EXPECT_TRUE(CompilationSuccess(kDoubleExpandedShader,
+                                 shaderc_glsl_vertex_shader, copied_options));
+}
+
+TEST_F(CppInterface, MoveAssignedOptions) {
+  static_assert(std::is_nothrow_move_constructible<CompileOptions>::value, "");
+  static_assert(std::is_nothrow_move_assignable<CompileOptions>::value, "");
+  options_.AddMacroDefinition("E", "main");
+  const std::string kExpandedShader = "#version 150\nvoid E(){}";
+
+  CompileOptions moved_options;
+  EXPECT_FALSE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                  moved_options));
+  moved_options = std::move(options_);
+  EXPECT_TRUE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                 moved_options));
+
+  // Self move-assignment should preserve options.
+  CompileOptions& self_ref = moved_options;
+  moved_options = std::move(self_ref);
+  EXPECT_TRUE(CompilationSuccess(kExpandedShader, shaderc_glsl_vertex_shader,
+                                 moved_options));
+
+  // Move-assigning from an already moved-from options should be safe.
+  moved_options = std::move(options_);
+  EXPECT_TRUE(CompilesToValidSpv(compiler_, kMinimalShader,
+                                 shaderc_glsl_fragment_shader, moved_options));
 }
 
 TEST_F(CppInterface, StdAndCString) {
@@ -848,16 +906,212 @@ TEST_P(IncluderTests, SetIncluderClonedOptions) {
   const FakeFS& fs = test_case.fake_fs();
   const std::string& shader = fs.at("root");
   shaderc::Compiler compiler;
-  CompileOptions options;
-  options.SetIncluder(std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
 
-  // Cloned options should have all the settings.
-  CompileOptions cloned_options(options);
+  std::unique_ptr<CompileOptions> cloned_options;
+  {
+    CompileOptions options;
+    options.SetIncluder(std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
+
+    // Copying leaves the includer behind in |options|.
+    cloned_options.reset(new CompileOptions(options));
+    const auto original_result = compiler.PreprocessGlsl(
+        shader.c_str(), shaderc_glsl_vertex_shader, "shader", options);
+    EXPECT_THAT(CompilerOutputAsString(original_result),
+                HasSubstr(test_case.expected_substring()));
+  }
+
+  // |options| and its includer have been destroyed; |cloned_options| must not
+  // dangle and must report an unexpected include directive.
   const auto compilation_result = compiler.PreprocessGlsl(
-      shader.c_str(), shaderc_glsl_vertex_shader, "shader", cloned_options);
-  // Checks the existence of the expected string.
+      shader.c_str(), shaderc_glsl_vertex_shader, "shader", *cloned_options);
+  EXPECT_FALSE(CompilationResultIsSuccess(compilation_result));
+  EXPECT_THAT(compilation_result.GetErrorMessage(),
+              HasSubstr("unexpected include directive"));
+}
+
+TEST_P(IncluderTests, SetIncluderCopyAssignedOptions) {
+  const IncluderTestCase& test_case = GetParam();
+  const FakeFS& fs = test_case.fake_fs();
+  const std::string& shader = fs.at("root");
+  shaderc::Compiler compiler;
+
+  CompileOptions copied_options;
+  copied_options.SetIncluder(
+      std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
+  {
+    CompileOptions options;
+    options.SetIncluder(std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
+
+    // Copy-assigning leaves |options|'s includer behind and clears any previous
+    // includer on |copied_options|.
+    copied_options = options;
+    const auto original_result = compiler.PreprocessGlsl(
+        shader.c_str(), shaderc_glsl_vertex_shader, "shader", options);
+    EXPECT_THAT(CompilerOutputAsString(original_result),
+                HasSubstr(test_case.expected_substring()));
+  }
+
+  const auto compilation_result = compiler.PreprocessGlsl(
+      shader.c_str(), shaderc_glsl_vertex_shader, "shader", copied_options);
+  EXPECT_FALSE(CompilationResultIsSuccess(compilation_result));
+  EXPECT_THAT(compilation_result.GetErrorMessage(),
+              HasSubstr("unexpected include directive"));
+}
+
+TEST_P(IncluderTests, SetIncluderMovedOptions) {
+  const IncluderTestCase& test_case = GetParam();
+  const FakeFS& fs = test_case.fake_fs();
+  const std::string& shader = fs.at("root");
+  shaderc::Compiler compiler;
+
+  std::unique_ptr<CompileOptions> moved_options;
+  {
+    CompileOptions options;
+    options.SetIncluder(std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
+    // Moving transfers ownership of the includer to |moved_options|.
+    moved_options.reset(new CompileOptions(std::move(options)));
+  }
+
+  // |options| has been destroyed, but |moved_options| owns the includer and
+  // should still resolve includes.
+  const auto compilation_result = compiler.PreprocessGlsl(
+      shader.c_str(), shaderc_glsl_vertex_shader, "shader", *moved_options);
+  EXPECT_TRUE(CompilationResultIsSuccess(compilation_result));
   EXPECT_THAT(CompilerOutputAsString(compilation_result),
               HasSubstr(test_case.expected_substring()));
+}
+
+TEST_P(IncluderTests, SetIncluderMoveAssignedOptions) {
+  const IncluderTestCase& test_case = GetParam();
+  const FakeFS& fs = test_case.fake_fs();
+  const std::string& shader = fs.at("root");
+  shaderc::Compiler compiler;
+
+  CompileOptions moved_options;
+  {
+    CompileOptions options;
+    options.SetIncluder(std::unique_ptr<TestIncluder>(new TestIncluder(fs)));
+    // Move-assigning transfers ownership of |options|'s includer to
+    // |moved_options|.
+    moved_options = std::move(options);
+  }
+
+  const auto compilation_result = compiler.PreprocessGlsl(
+      shader.c_str(), shaderc_glsl_vertex_shader, "shader", moved_options);
+  EXPECT_TRUE(CompilationResultIsSuccess(compilation_result));
+  EXPECT_THAT(CompilerOutputAsString(compilation_result),
+              HasSubstr(test_case.expected_substring()));
+}
+
+TEST_F(CppInterface, IncluderLifetimeOnCopyAndMove) {
+  class LifetimeTrackingIncluder : public TestIncluder {
+   public:
+    LifetimeTrackingIncluder(const FakeFS& fake_fs, bool* destroyed)
+        : TestIncluder(fake_fs), destroyed_(destroyed) {}
+    ~LifetimeTrackingIncluder() override { *destroyed_ = true; }
+
+   private:
+    bool* destroyed_;
+  };
+
+  const FakeFS fs = {{"root", "#version 150\n#include \"a\"\nvoid main(){}\n"},
+                     {"a", "\n"}};
+
+  // Copy construction: includer stays owned by original until original dies.
+  {
+    bool src_destroyed = false;
+    std::unique_ptr<CompileOptions> dst;
+    {
+      CompileOptions src;
+      src.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+          new LifetimeTrackingIncluder(fs, &src_destroyed)));
+      dst.reset(new CompileOptions(src));
+      EXPECT_FALSE(src_destroyed);
+    }
+    EXPECT_TRUE(src_destroyed);
+  }
+
+  // Copy assignment: dst's old includer is destroyed; src's stays with src.
+  {
+    bool src_destroyed = false;
+    bool dst_destroyed = false;
+    CompileOptions dst;
+    dst.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+        new LifetimeTrackingIncluder(fs, &dst_destroyed)));
+    {
+      CompileOptions src;
+      src.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+          new LifetimeTrackingIncluder(fs, &src_destroyed)));
+      dst = src;
+      EXPECT_TRUE(dst_destroyed);
+      EXPECT_FALSE(src_destroyed);
+    }
+    EXPECT_TRUE(src_destroyed);
+  }
+
+  // Move construction: includer ownership transfers from src to dst.
+  {
+    bool src_destroyed = false;
+    {
+      std::unique_ptr<CompileOptions> dst;
+      {
+        CompileOptions src;
+        src.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+            new LifetimeTrackingIncluder(fs, &src_destroyed)));
+        dst.reset(new CompileOptions(std::move(src)));
+        EXPECT_FALSE(src_destroyed);
+      }
+      // src is destroyed, but dst still owns the includer.
+      EXPECT_FALSE(src_destroyed);
+      const auto result = compiler_.PreprocessGlsl(
+          fs.at("root"), shaderc_glsl_vertex_shader, "shader", *dst);
+      EXPECT_TRUE(CompilationResultIsSuccess(result));
+    }
+    // dst is destroyed, releasing the moved includer.
+    EXPECT_TRUE(src_destroyed);
+  }
+
+  // Move assignment: dst's old includer is destroyed; src's transfers to dst.
+  {
+    bool src_destroyed = false;
+    bool dst_destroyed = false;
+    {
+      CompileOptions dst;
+      dst.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+          new LifetimeTrackingIncluder(fs, &dst_destroyed)));
+      {
+        CompileOptions src;
+        src.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+            new LifetimeTrackingIncluder(fs, &src_destroyed)));
+        dst = std::move(src);
+        EXPECT_TRUE(dst_destroyed);
+        EXPECT_FALSE(src_destroyed);
+      }
+      // src is destroyed, but dst still owns the includer.
+      EXPECT_FALSE(src_destroyed);
+      const auto result = compiler_.PreprocessGlsl(
+          fs.at("root"), shaderc_glsl_vertex_shader, "shader", dst);
+      EXPECT_TRUE(CompilationResultIsSuccess(result));
+    }
+    // dst is destroyed, releasing the moved includer.
+    EXPECT_TRUE(src_destroyed);
+  }
+
+  // Self copy-assignment and self move-assignment preserve the includer.
+  {
+    bool destroyed = false;
+    CompileOptions opts;
+    opts.SetIncluder(std::unique_ptr<LifetimeTrackingIncluder>(
+        new LifetimeTrackingIncluder(fs, &destroyed)));
+    CompileOptions& self_ref = opts;
+    opts = self_ref;
+    EXPECT_FALSE(destroyed);
+    opts = std::move(self_ref);
+    EXPECT_FALSE(destroyed);
+    const auto result = compiler_.PreprocessGlsl(
+        fs.at("root"), shaderc_glsl_vertex_shader, "shader", opts);
+    EXPECT_TRUE(CompilationResultIsSuccess(result));
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(CppInterface, IncluderTests,

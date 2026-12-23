@@ -139,15 +139,45 @@ using PreprocessedSourceCompilationResult = CompilationResult<char>;
 // Contains any options that can have default values for a compilation.
 class CompileOptions {
  public:
-  CompileOptions() { options_ = shaderc_compile_options_initialize(); }
-  ~CompileOptions() { shaderc_compile_options_release(options_); }
-  CompileOptions(const CompileOptions& other) {
-    options_ = shaderc_compile_options_clone(other.options_);
+  CompileOptions() : options_(shaderc_compile_options_initialize()) {}
+
+  // Copies all options except the includer, which is left behind in |other|.
+  CompileOptions(const CompileOptions& other)
+      : options_(shaderc_compile_options_clone(other.options_)) {
+    ClearIncludeCallbacks();
   }
-  CompileOptions(CompileOptions&& other) {
-    options_ = other.options_;
+
+  // Copies all options except the includer, which is left behind in |other|.
+  CompileOptions& operator=(const CompileOptions& other) {
+    if (this != &other) {
+      shaderc_compile_options_t cloned =
+          shaderc_compile_options_clone(other.options_);
+      shaderc_compile_options_release(options_);
+      includer_.reset();
+      options_ = cloned;
+      ClearIncludeCallbacks();
+    }
+    return *this;
+  }
+
+  // Moves all options, including the includer.
+  CompileOptions(CompileOptions&& other) noexcept
+      : options_(other.options_), includer_(std::move(other.includer_)) {
     other.options_ = nullptr;
   }
+
+  // Moves all options, including the includer.
+  CompileOptions& operator=(CompileOptions&& other) noexcept {
+    if (this != &other) {
+      shaderc_compile_options_release(options_);
+      options_ = other.options_;
+      other.options_ = nullptr;
+      includer_ = std::move(other.includer_);
+    }
+    return *this;
+  }
+
+  ~CompileOptions() { shaderc_compile_options_release(options_); }
 
   // Adds a predefined macro to the compilation options. It behaves the same as
   // shaderc_compile_options_add_macro_definition in shaderc.h.
@@ -205,7 +235,9 @@ class CompileOptions {
 
   // Sets the includer instance for libshaderc to call during compilation, as
   // described in shaderc_compile_options_set_include_callbacks().  Callbacks
-  // are routed to this includer's methods.
+  // are routed to this includer's methods.  The includer is moved when this
+  // CompileOptions is moved, and is left behind when this CompileOptions is
+  // copied.
   void SetIncluder(std::unique_ptr<IncluderInterface>&& includer) {
     includer_ = std::move(includer);
     shaderc_compile_options_set_include_callbacks(
@@ -388,7 +420,13 @@ class CompileOptions {
   }
 
  private:
-  CompileOptions& operator=(const CompileOptions& other) = delete;
+  void ClearIncludeCallbacks() noexcept {
+    if (options_) {
+      shaderc_compile_options_set_include_callbacks(options_, nullptr, nullptr,
+                                                    nullptr);
+    }
+  }
+
   shaderc_compile_options_t options_;
   std::unique_ptr<IncluderInterface> includer_;
 
