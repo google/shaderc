@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import expect
+from environment import Directory, File
 from glslc_test_framework import inside_glslc_testsuite
 from placeholder import FileShader
 
@@ -53,3 +54,25 @@ class TestMultipleDashC(expect.ValidObjectFile):
     shader1 = FileShader(empty_es_310_shader(), '.vert')
     shader2 = FileShader(empty_es_310_shader(), '.vert')
     glslc_args = ['-c', shader1, '-c', '-c', shader2]
+
+
+@inside_glslc_testsuite('OptionC')
+class TestDashCNoExtensionInCurrentDir(expect.ValidNamedObjectFile):
+    """Tests that the dot in ./ is not taken as a file extension."""
+
+    environment = Directory('.', [File('foo', empty_es_310_shader())])
+    glslc_args = ['-c', '-fshader-stage=vertex', './foo']
+    expected_object_filenames = ('foo.spv',)
+
+
+@inside_glslc_testsuite('OptionC')
+class TestDashCNoExtensionInDirWithDot(expect.ValidNamedObjectFile):
+    """Tests that a dot in a directory name is not taken as a file
+    extension."""
+
+    environment = Directory('.', [
+        Directory('shaders.d', [File('foo', empty_es_310_shader()),
+                                File('bar', empty_es_310_shader())])])
+    glslc_args = ['-c', '-fshader-stage=vertex', 'shaders.d/foo',
+                  'shaders.d/bar']
+    expected_object_filenames = ('foo.spv', 'bar.spv')

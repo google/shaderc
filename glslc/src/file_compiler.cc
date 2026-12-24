@@ -424,12 +424,10 @@ std::string FileCompiler::GetCandidateOutputFileName(
     extension = ".spv";
   }
 
-  std::string candidate_output_file_name =
-      IsStageFile(input_filename)
-          ? shaderc_util::GetBaseFileName(input_filename) + extension
-          : shaderc_util::GetBaseFileName(
-                input_filename.substr(0, input_filename.find_last_of('.')) +
-                extension);
-  return candidate_output_file_name;
+  // Drop the directory first, so a dot in it is not taken as the start of the
+  // file extension.
+  const std::string base_name = shaderc_util::GetBaseFileName(input_filename);
+  if (IsStageFile(input_filename)) return base_name + extension;
+  return base_name.substr(0, base_name.find_last_of('.')) + extension;
 }
 }  // namesapce glslc
