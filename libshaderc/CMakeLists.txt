@@ -24,24 +24,28 @@ set(SHADERC_SOURCES
   src/shaderc_private.h
 )
 
-add_library(shaderc STATIC ${SHADERC_SOURCES})
-shaderc_default_compile_options(shaderc)
-target_include_directories(shaderc
-    PUBLIC include
-    PRIVATE ${glslang_SOURCE_DIR}
-            ${SPIRV-Headers_SOURCE_DIR}/include)
+if(SHADERC_ENABLE_STATIC)
+  add_library(shaderc STATIC ${SHADERC_SOURCES})
+  shaderc_default_compile_options(shaderc)
+  target_include_directories(shaderc
+      PUBLIC include
+      PRIVATE ${glslang_SOURCE_DIR}
+              ${SPIRV-Headers_SOURCE_DIR}/include)
+endif()
 
-add_library(shaderc_shared SHARED ${SHADERC_SOURCES})
-shaderc_default_compile_options(shaderc_shared)
-target_include_directories(shaderc_shared
-    PUBLIC include
-    PRIVATE ${glslang_SOURCE_DIR}
-            ${SPIRV-Headers_SOURCE_DIR}/include)
-target_compile_definitions(shaderc_shared
-    PRIVATE SHADERC_IMPLEMENTATION
-    PUBLIC SHADERC_SHAREDLIB
-)
-set_target_properties(shaderc_shared PROPERTIES SOVERSION 1)
+if(SHADERC_ENABLE_SHARED)
+  add_library(shaderc_shared SHARED ${SHADERC_SOURCES})
+  shaderc_default_compile_options(shaderc_shared)
+  target_include_directories(shaderc_shared
+      PUBLIC include
+      PRIVATE ${glslang_SOURCE_DIR}
+              ${SPIRV-Headers_SOURCE_DIR}/include)
+  target_compile_definitions(shaderc_shared
+      PRIVATE SHADERC_IMPLEMENTATION
+      PUBLIC SHADERC_SHAREDLIB
+  )
+  set_target_properties(shaderc_shared PROPERTIES SOVERSION 1)
+endif()
 
 if(SHADERC_ENABLE_INSTALL)
   install(
@@ -54,7 +58,15 @@ if(SHADERC_ENABLE_INSTALL)
     DESTINATION
       ${CMAKE_INSTALL_INCLUDEDIR}/shaderc)
 
-  install(TARGETS shaderc shaderc_shared
+  set(SHADERC_INSTALL_TARGETS)
+  if(SHADERC_ENABLE_STATIC)
+    list(APPEND SHADERC_INSTALL_TARGETS shaderc)
+  endif()
+  if(SHADERC_ENABLE_SHARED)
+    list(APPEND SHADERC_INSTALL_TARGETS shaderc_shared)
+  endif()
+
+  install(TARGETS ${SHADERC_INSTALL_TARGETS}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION ${CMAKE_INSTALL_BINDIR}
@@ -69,51 +81,65 @@ set(SHADERC_LIBS
   SPIRV-Tools
 )
 
-target_link_libraries(shaderc PRIVATE ${SHADERC_LIBS})
-target_link_libraries(shaderc_shared PRIVATE ${SHADERC_LIBS})
+if(SHADERC_ENABLE_STATIC)
+  target_link_libraries(shaderc PRIVATE ${SHADERC_LIBS})
+endif()
+if(SHADERC_ENABLE_SHARED)
+  target_link_libraries(shaderc_shared PRIVATE ${SHADERC_LIBS})
+endif()
 
-shaderc_add_tests(
-  TEST_PREFIX shaderc
-  LINK_LIBS shaderc
-  INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
-               ${spirv-tools_SOURCE_DIR}/include
-               ${SPIRV-Headers_SOURCE_DIR}/include
-  TEST_NAMES
-    shaderc
-    shaderc_cpp
-    shaderc_private)
+if(SHADERC_ENABLE_STATIC)
+  shaderc_add_tests(
+    TEST_PREFIX shaderc
+    LINK_LIBS shaderc
+    INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
+                 ${spirv-tools_SOURCE_DIR}/include
+                 ${SPIRV-Headers_SOURCE_DIR}/include
+    TEST_NAMES
+      shaderc
+      shaderc_cpp
+      shaderc_private)
+endif()
 
-shaderc_add_tests(
-  TEST_PREFIX shaderc_shared
-  LINK_LIBS shaderc_shared SPIRV-Tools
-  INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
-               ${spirv-tools_SOURCE_DIR}/include
-               ${SPIRV-Headers_SOURCE_DIR}/include
-  TEST_NAMES
-    shaderc
-    shaderc_cpp
-    shaderc_private)
+if(SHADERC_ENABLE_SHARED)
+  shaderc_add_tests(
+    TEST_PREFIX shaderc_shared
+    LINK_LIBS shaderc_shared SPIRV-Tools
+    INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
+                 ${spirv-tools_SOURCE_DIR}/include
+                 ${SPIRV-Headers_SOURCE_DIR}/include
+    TEST_NAMES
+      shaderc
+      shaderc_cpp
+      shaderc_private)
+endif()
 
-shaderc_combine_static_lib(shaderc_combined shaderc)
+if(SHADERC_ENABLE_STATIC)
+  shaderc_combine_static_lib(shaderc_combined shaderc)
 
-if(SHADERC_ENABLE_INSTALL)
-  install(TARGETS shaderc_combined DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif(SHADERC_ENABLE_INSTALL)
+  if(SHADERC_ENABLE_INSTALL)
+    install(TARGETS shaderc_combined DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  endif(SHADERC_ENABLE_INSTALL)
 
-shaderc_add_tests(
-  TEST_PREFIX shaderc_combined
-  LINK_LIBS shaderc_combined ${CMAKE_THREAD_LIBS_INIT}
-  INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
-               ${spirv-tools_SOURCE_DIR}/include
-               ${SPIRV-Headers_SOURCE_DIR}/include
-  TEST_NAMES
-    shaderc
-    shaderc_cpp)
+  shaderc_add_tests(
+    TEST_PREFIX shaderc_combined
+    LINK_LIBS shaderc_combined ${CMAKE_THREAD_LIBS_INIT}
+    INCLUDE_DIRS include ${shaderc_SOURCE_DIR}/libshaderc_util/include ${glslang_SOURCE_DIR}
+                 ${spirv-tools_SOURCE_DIR}/include
+                 ${SPIRV-Headers_SOURCE_DIR}/include
+    TEST_NAMES
+      shaderc
+      shaderc_cpp)
+endif()
 
-if(${SHADERC_ENABLE_TESTS})
+if(SHADERC_ENABLE_TESTS)
   add_executable(shaderc_c_smoke_test ./src/shaderc_c_smoke_test.c)
   shaderc_default_c_compile_options(shaderc_c_smoke_test)
   target_include_directories(shaderc_c_smoke_test PUBLIC ${shaderc_SOURCE_DIR}/libshaderc_util/include)
-  target_link_libraries(shaderc_c_smoke_test PRIVATE shaderc)
+  if(SHADERC_ENABLE_STATIC)
+    target_link_libraries(shaderc_c_smoke_test PRIVATE shaderc)
+  else()
+    target_link_libraries(shaderc_c_smoke_test PRIVATE shaderc_shared)
+  endif()
   add_test(NAME shaderc_c_smoke_test COMMAND shaderc_c_smoke_test)
 endif()

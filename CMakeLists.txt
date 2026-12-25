@@ -31,6 +31,13 @@ option(SHADERC_ENABLE_WGSL_OUTPUT "Enable WGSL output" OFF)
 # Default this to ON now, then OFF, then remove support.
 option(SHADERC_ENABLE_HLSL "Enable HLSL compilation" ON)
 
+option(SHADERC_ENABLE_STATIC "Build and install static shaderc libraries" ON)
+option(SHADERC_ENABLE_SHARED "Build and install shared shaderc library" ON)
+
+if(NOT SHADERC_ENABLE_STATIC AND NOT SHADERC_ENABLE_SHARED)
+  message(FATAL_ERROR "At least one of SHADERC_ENABLE_STATIC or SHADERC_ENABLE_SHARED must be ON")
+endif()
+
 option(SHADERC_SKIP_INSTALL "Skip installation" ${SHADERC_SKIP_INSTALL})
 if(NOT ${SHADERC_SKIP_INSTALL})
   set(SHADERC_ENABLE_INSTALL ON)
@@ -172,6 +179,10 @@ function(define_pkg_config_file NAME LIBS)
   endif()
 endfunction()
 
-define_pkg_config_file(shaderc -lshaderc_shared)
-define_pkg_config_file(shaderc_static "-lshaderc ${EXTRA_STATIC_PKGCONFIG_LIBS} -lshaderc_util")
-define_pkg_config_file(shaderc_combined -lshaderc_combined)
+if(SHADERC_ENABLE_SHARED)
+  define_pkg_config_file(shaderc -lshaderc_shared)
+endif()
+if(SHADERC_ENABLE_STATIC)
+  define_pkg_config_file(shaderc_static "-lshaderc ${EXTRA_STATIC_PKGCONFIG_LIBS} -lshaderc_util")
+  define_pkg_config_file(shaderc_combined -lshaderc_combined)
+endif()
