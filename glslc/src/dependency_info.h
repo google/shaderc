@@ -114,12 +114,6 @@ class DependencyInfoDumpingHandler {
     dump_as_extra_file,
   } dump_mode;
 
-  // Returns the target file label to be used in depdendency info file. If -MT
-  // defined a label, use that string as the label. Otherwise returns the
-  // compilation output filename deduced in 'doesn't need linking' and 'not
-  // preprocessing-only' mode.
-  std::string GetTarget(const std::string& compilation_output_file_name);
-
   // Returns the dependency file name to be used. If -MF defined a file name
   // before, use it. Othwise, returns a filename formed by appending .d to the
   // output filename deduced in 'doesn't need linking' and 'no

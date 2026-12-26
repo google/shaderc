@@ -16,10 +16,41 @@
 
 #include <fstream>
 #include <iostream>
-#include <sstream>
 
 #include "file.h"
 #include "libshaderc_util/io_shaderc.h"
+
+namespace {
+
+// Appends a file name to a make rule. Make would expand "$", end the name at a
+// space or a tab, and end the line at a "#", so these are escaped the way GCC
+// and Clang do it. A backslash is a normal character, unless it is in front of
+// one that is escaped. Returns false for a name with a newline, since make has
+// no way to write one.
+bool AppendEscapedFileName(const std::string& name, std::string* out) {
+  size_t num_backslashes = 0;
+  for (const char c : name) {
+    switch (c) {
+      case '\n':
+        return false;
+      case ' ':
+      case '\t':
+      case '#':
+        out->append(num_backslashes + 1, '\\');
+        break;
+      case '$':
+        out->push_back('$');
+        break;
+      default:
+        break;
+    }
+    out->push_back(c);
+    num_backslashes = c == '\\' ? num_backslashes + 1 : 0;
+  }
+  return true;
+}
+
+}  // anonymous namespace
 
 namespace glslc {
 
@@ -29,23 +60,38 @@ bool DependencyInfoDumpingHandler::DumpDependencyInfo(
     std::string compilation_output_file_name, std::string source_file_name,
     std::string* compilation_output_ptr,
     const std::unordered_set<std::string>& dependent_files) {
-  std::string dep_target_label = GetTarget(compilation_output_file_name);
   std::string dep_file_name =
       GetDependencyFileName(compilation_output_file_name);
 
-  // Dump everything to a string stream first, then dump its content to either
-  // a file or compilation output string, depends on current dumping mode.
-  std::stringstream dep_string_stream;
-  // dump target label and the source_file_name.
-  dep_string_stream << dep_target_label << ": " << source_file_name;
-  // dump the dependent file names.
-  for (auto& dependent_file_name : dependent_files) {
-    dep_string_stream << " " << dependent_file_name;
+  // Dump everything to a string first, then dump its content to either a file
+  // or compilation output string, depends on current dumping mode.
+  std::string dep_info;
+  auto append_file_name = [&dep_info](const std::string& name) {
+    if (AppendEscapedFileName(name, &dep_info)) return true;
+    std::cerr << "glslc: error: cannot write dependency info for a file name "
+                 "with a newline"
+              << std::endl;
+    return false;
+  };
+
+  // Dump target label and the source_file_name. A label from -MT is dumped as
+  // it is, so it can have make variables in it.
+  if (!user_specified_dep_target_label_.empty()) {
+    dep_info = user_specified_dep_target_label_;
+  } else if (!append_file_name(compilation_output_file_name)) {
+    return false;
   }
-  dep_string_stream << std::endl;
+  dep_info += ": ";
+  if (!append_file_name(source_file_name)) return false;
+  // Dump the dependent file names.
+  for (auto& dependent_file_name : dependent_files) {
+    dep_info += " ";
+    if (!append_file_name(dependent_file_name)) return false;
+  }
+  dep_info += "\n";
 
   if (mode_ == dump_as_compilation_output) {
-    compilation_output_ptr->assign(dep_string_stream.str());
+    compilation_output_ptr->assign(dep_info);
   } else if (mode_ == dump_as_extra_file) {
     std::ofstream potential_file_stream_for_dep_info_dump;
     std::ostream* dep_file_stream = shaderc_util::GetOutputStream(
@@ -54,7 +100,7 @@ bool DependencyInfoDumpingHandler::DumpDependencyInfo(
       // An error message has already been emitted to the stderr stream.
       return false;
     }
-    *dep_file_stream << dep_string_stream.str();
+    *dep_file_stream << dep_info;
     if (dep_file_stream->fail()) {
       std::cerr << "glslc: error: error writing dependent_files info to output "
                    "file: '"
@@ -66,15 +112,6 @@ bool DependencyInfoDumpingHandler::DumpDependencyInfo(
     return false;
   }
   return true;
-}
-
-std::string DependencyInfoDumpingHandler::GetTarget(
-    const std::string& compilation_output_file_name) {
-  if (!user_specified_dep_target_label_.empty()) {
-    return user_specified_dep_target_label_;
-  }
-
-  return compilation_output_file_name;
 }
 
 std::string DependencyInfoDumpingHandler::GetDependencyFileName(
