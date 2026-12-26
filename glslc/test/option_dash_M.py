@@ -762,3 +762,58 @@ class TestErrorDashMFUnwritableFile(expect.ErrorMessageSubstr):
     bad_file = '/file/should/not/exist/today.d'
     glslc_args = ['-MD', '-MF', bad_file, 'shader.vert']
     expected_error_substr = ['cannot open output file']
+
+
+@inside_glslc_testsuite('OptionsCapM')
+class TestDashCapMDEscapesFileNames(expect.ValidFileContents):
+    """Tests that -MD escapes what make would not take as a part of a file
+    name: a space, a "#" and a "$". See #1220 and #1600."""
+    environment = Directory('.', [
+        File('a b.vert', '#version 140\n#include "h c#d$(e).h"\nvoid main() {}'),
+        File('h c#d$(e).h', '')])
+    glslc_args = ['-c', '-MD', 'a b.vert']
+    target_filename = 'a b.vert.spv.d'
+    expected_file_contents = (
+        'a\\ b.vert.spv: a\\ b.vert h\\ c\\#d$$(e).h\n')
+
+
+@inside_glslc_testsuite('OptionsCapM')
+class TestDashCapMEscapesFileNames(expect.StdoutMatch):
+    """Tests that -M escapes file names in the same way as -MD."""
+    environment = Directory('.', [File('a b$c.vert', MINIMAL_SHADER)])
+    glslc_args = ['-M', 'a b$c.vert']
+    expected_stdout = 'a\\ b$$c.vert.spv: a\\ b$$c.vert\n'
+
+
+@inside_glslc_testsuite('OptionsCapM')
+class TestDashCapMDDoublesBackslashBeforeSpace(expect.ValidFileContents):
+    """Tests that a backslash is doubled in front of an escaped character. Make
+    would take it as the escape otherwise. On Windows this is a file name that
+    starts with a space, in a directory."""
+    environment = Directory('.', [
+        File('shader.vert', MINIMAL_SHADER),
+        Directory('sub', [File('other.vert', MINIMAL_SHADER)])])
+    glslc_args = ['-c', '-MD', '-MF', 'dep', 'shader.vert',
+                  '-o', 'sub\\ b.spv']
+    target_filename = 'dep'
+    expected_file_contents = 'sub\\\\\\ b.spv: shader.vert\n'
+
+
+@inside_glslc_testsuite('OptionsCapM')
+class TestDashCapMTIsNotEscaped(expect.StdoutMatch):
+    """Tests that the target from -MT is written as it is, like GCC and Clang
+    do. Makefiles pass variables and several targets this way."""
+    environment = EMPTY_SHADER_IN_CURDIR
+    glslc_args = ['-M', 'shader.vert', '-MT', '$(objdir)/a.spv b.spv']
+    expected_stdout = '$(objdir)/a.spv b.spv: shader.vert\n'
+
+
+@inside_glslc_testsuite('OptionsCapM')
+class TestErrorDashCapMDNewlineInFileName(expect.ErrorMessage):
+    """Tests that a file name with a newline is an error. It would start a new
+    rule in the make file."""
+    environment = EMPTY_SHADER_IN_CURDIR
+    glslc_args = ['-c', '-MD', 'shader.vert', '-o', 'a\nb.spv']
+    expected_error = (
+        'glslc: error: cannot write dependency info for a file name with a '
+        'newline\n')

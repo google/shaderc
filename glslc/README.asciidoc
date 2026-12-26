@@ -474,6 +474,10 @@ Unless specified explicitly (with `-MT`), the SPIR-V object file name in the
 generated *make* rules follows the rules of  <<output-file-naming,Output File
 Naming>> as in `-c` compilation stage.
 
+Spaces, tabs, `#` and `$` in file names are escaped for *make*, in the same way
+as GCC and Clang do. A file name with a newline is an error, since *make* has no
+way to represent it.
+
 Specifying `-M` implies `-E`, and suppresses warnings with an implicit `-w`.
 By default the output will be written to stdout, unless `-MF` or `-o` is
 specified.
@@ -518,7 +522,7 @@ the SPIR-V object file and `dep_info` as the dependency info file.
 
 `-MT` lets you specify the target of the rule emitted by dependency generation
 when used with `-M` or `-MD`.  This option is invalid when used with multiple
-input files.
+input files.  The target is written exactly as specified, without escaping.
 
 E.g., `glslc -M main.vert -MT target` will dump following dependency info to
 stdout: `target: main.vert <other dependent files>`.
